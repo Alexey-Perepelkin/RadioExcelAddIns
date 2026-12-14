@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Web.Script.Serialization;
@@ -9,6 +10,15 @@ using ExcelDna.Integration.CustomUI;
 
 namespace MotorolaGP
 {
+    public class RadioExportModel
+    {
+        public string Brand { get; set; } = "Motorola GP";
+        public string Model { get; set; }
+        public string SerialNumber { get; set; }
+        public string Frequencies { get; set; }
+        public string UpdatedAt { get; set; }
+    }
+
     [ComVisible(true)]
     public class GpRibbon : ExcelRibbon
     {
@@ -38,38 +48,52 @@ namespace MotorolaGP
             {
                 dynamic xlApp = ExcelDnaUtil.Application;
 
-                // 1. Читаем рацию (для теста без рации можно временно закомментировать ReadRadio)
-               
-                // RadioData radio = Gp340Reader.ReadRadio();
+                // 1. Выбор порта и прямое чтение рации без создания временных файлов
+                string portName = Gp340Standalone.SelectComPort();
+                if (string.IsNullOrEmpty(portName))
+                    return;
 
-                //======Test=================
-                RadioData radio = Gp340Reader.ReadRadioMock();
-
-                // 2. Сериализуем объект в чистый JSON
-                var serializer = new JavaScriptSerializer();
-                string jsonPayload = serializer.Serialize(radio);
-
-                // 3. Сохраняем копию JSON в папку Exports рядом с XLL (в UTF-8 без BOM)
-                string addInDir = Path.GetDirectoryName(ExcelDnaUtil.XllPath);
-                string exportsDir = Path.Combine(addInDir, "Exports");
-                Directory.CreateDirectory(exportsDir);
-                string fileName = $"GP340_{radio.SerialNumber}_{DateTime.Now:yyyyMMdd_HHmmss}.json";
-                //File.WriteAllText(Path.Combine(exportsDir, fileName), jsonPayload, new UTF8Encoding(false));
-
-                // 4. Передаем JSON в ваш VBA-макрос активной книги (если макрос существует)
-                try
+                string rawResult = Gp340Standalone.ReadRadio(portName);
+                if (string.IsNullOrWhiteSpace(rawResult))
                 {
-                    xlApp.Run("ImportRadioFromJson", jsonPayload);
+                    MessageBox.Show("Пустой ответ от рации.", "Motorola GP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
                 }
-                catch
+
+                // 2. Разделяем строку по ';': [0]=Модель, [1]=Серийник, [2..]=Все частоты с PL
+                string[] parts = rawResult.Split(';');
+                string model = parts.Length > 0 ? parts[0].Trim() : "GP340";
+                string serial = parts.Length > 1 ? parts[1].Trim() : "Unknown";
+                string frequencies = parts.Length > 2 ? string.Join(";", parts.Skip(2)) : "";
+
+                // 3. Сохраняем/перезаписываем JSON прямо в папку с XLL по серийному номеру
+                var exportData = new RadioExportModel
                 {
-                    // Если открыта пустая книга без VBA-макроса — просто пишем в активную ячейку
-                    xlApp.ActiveCell.Value2 = jsonPayload;
+                    Model = model,
+                    SerialNumber = serial,
+                    Frequencies = frequencies,
+                    UpdatedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")
+                };
+
+                string jsonContent = new JavaScriptSerializer().Serialize(exportData);
+                string addInFolder = Path.GetDirectoryName(ExcelDnaUtil.XllPath);
+                string safeFileName = string.Join("_", serial.Split(Path.GetInvalidFileNameChars()));
+                string fullJsonPath = Path.Combine(addInFolder, $"{safeFileName}.json");
+
+                File.WriteAllText(fullJsonPath, jsonContent, new UTF8Encoding(false));
+
+                // 4. Записываем в 3 ячейки вправо от выделенной (как текст через апостроф ')
+                dynamic startCell = xlApp.ActiveCell;
+                if (startCell != null)
+                {
+                    startCell.Value2 = "'" + model;               // 1-я ячейка: Код модели
+                    startCell.Offset[0, 1].Value2 = "'" + serial; // 2-я правее: Серийный номер
+                    startCell.Offset[0, 2].Value2 = "'" + frequencies; // 3-я правее: Все частоты с PL
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Ошибка Motorola GP: " + ex.Message, "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Ошибка Motorola GP:\n" + ex.Message, "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }

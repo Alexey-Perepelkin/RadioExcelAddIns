@@ -77,10 +77,15 @@ namespace MotorolaGP
 
                 string jsonContent = new JavaScriptSerializer().Serialize(exportData);
                 string addInFolder = Path.GetDirectoryName(ExcelDnaUtil.XllPath);
-                string safeFileName = string.Join("_", serial.Split(Path.GetInvalidFileNameChars()));
-                string fullJsonPath = Path.Combine(addInFolder, $"{safeFileName}.json");
+                string exportDir = Path.Combine(addInFolder, "Exports");
+                Directory.CreateDirectory(exportDir);
+
+                string serialTag = string.IsNullOrEmpty(serial) ? "Unknown" : serial;
+                string safeFileName = string.Join("_", serialTag.Split(Path.GetInvalidFileNameChars()));
+                string fullJsonPath = Path.Combine(exportDir, string.Format("{0}.json", safeFileName));
 
                 File.WriteAllText(fullJsonPath, jsonContent, new UTF8Encoding(false));
+
 
                 // 4. Записываем в 3 ячейки вправо от выделенной (как текст через апостроф ')
                 dynamic startCell = xlApp.ActiveCell;

@@ -3,6 +3,7 @@
     <Platform Name="Any CPU" />
     <Platform Name="x86" />
   </Configurations>
+  <Project Path="icF3G/icF3G.csproj" Id="044223f1-4d19-4cba-9e93-474d5c02edb9" />
   <Project Path="MotorolaGP/MotorolaGP.csproj" Id="a2964d97-334b-4b40-8c42-1b8f047440bf" />
   <Project Path="Mototrbo/Mototrbo.csproj" Id="c2dc335c-1c7b-441d-8c61-ea1139d2d329" />
   <Project Path="MototrboBridge/MototrboBridge.csproj" Id="c15be8aa-9e2d-41b3-aaea-411fd803051c">
